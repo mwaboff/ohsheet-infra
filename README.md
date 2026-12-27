@@ -290,16 +290,22 @@ Only if no error appeared, start the site again:
 docker compose up -d core
 ```
 
-If `ALTER DATABASE` worked but a later step failed, undo it before trying again:
+If `ALTER DATABASE` worked but a later step failed, swap the old database back
+before trying again. This deletes nothing, and without a `heartandfear_old` it
+changes nothing:
 
 ```bash
-docker compose exec -T postgres psql -U postgres -c "DROP DATABASE heartandfear" -c "ALTER DATABASE heartandfear_old RENAME TO heartandfear"
+docker compose exec -T postgres psql -U postgres -c "
+    ALTER DATABASE heartandfear RENAME TO heartandfear_failed;
+    ALTER DATABASE heartandfear_old RENAME TO heartandfear;"
 ```
 
-Once the site is right again, remove the old database:
+Once the site is right again, remove what is left over:
 
 ```bash
-docker compose exec -T postgres psql -U postgres -c "DROP DATABASE heartandfear_old"
+docker compose exec -T postgres psql -U postgres \
+    -c "DROP DATABASE IF EXISTS heartandfear_old" \
+    -c "DROP DATABASE IF EXISTS heartandfear_failed"
 ```
 
 ---
