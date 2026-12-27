@@ -1,3 +1,9 @@
+{
+	# An open event stream never ends by itself. Without a limit, Caddy waits for
+	# it when it stops.
+	grace_period 10s
+}
+
 ohsheet.aboff.com {
 	encode gzip zstd
 

@@ -210,11 +210,13 @@ install -d -o deploy -g deploy -m 0755 /srv/ohsheet
 install -d -o deploy -g deploy -m 0755 /srv/ohsheet/caddy
 install -d -o deploy -g deploy -m 0755 "$INFRA_STAGING"
 install -d -o 70 -g 70 -m 0700 /var/lib/ohsheet/postgres
+install -d -o 1000 -g 1000 -m 0750 /var/lib/ohsheet/pictures
 install -d -m 0755 /var/log/ohsheet
 install -d -o 1000 -g 1000 -m 0755 /var/log/ohsheet/core
 install -d -o 0 -g 0 -m 0755 /var/log/ohsheet/caddy
 install -d -o 70 -g 70 -m 0755 /var/log/ohsheet/postgres
 install -d -o deploy -g deploy -m 0700 /var/backups/postgres
+install -d -o root -g root -m 0700 /var/backups/pictures
 # events.jsonl is owned by root; pre-create so logrotate has something to act on
 touch /var/log/ohsheet/events.jsonl
 chown root:root /var/log/ohsheet/events.jsonl
