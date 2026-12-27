@@ -257,10 +257,15 @@ written by then.
 
 ### Restore
 
-SSH in, then:
+SSH in and become root:
 
 ```bash
 sudo bash
+```
+
+Then:
+
+```bash
 cd /srv/ohsheet
 docker compose stop core
 
@@ -277,8 +282,18 @@ gpg --decrypt --batch --passphrase-file /root/.backup-passphrase \
 # Pictures. Puts back what is missing and leaves the rest alone.
 find /var/backups/pictures -type f \
     -exec cp -ln -t /var/lib/ohsheet/pictures {} +
+```
 
+Only if no error appeared, start the site again:
+
+```bash
 docker compose up -d core
+```
+
+If `ALTER DATABASE` worked but a later step failed, undo it before trying again:
+
+```bash
+docker compose exec -T postgres psql -U postgres -c "DROP DATABASE heartandfear" -c "ALTER DATABASE heartandfear_old RENAME TO heartandfear"
 ```
 
 Once the site is right again, remove the old database:

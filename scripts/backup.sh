@@ -70,9 +70,10 @@ done
 # one link and its ctime is the time of deletion: kept 30 days, like the dumps.
 picture_files="no folder yet"
 if [ -d "$PICTURES_DIR" ]; then
-    if ! find "$PICTURES_DIR" -maxdepth 1 -type f -name '*.jpg' ! -name '.*' \
+    if [ ! -d "$PICTURES_BACKUP_DIR" ] ||
+        ! find "$PICTURES_DIR" -maxdepth 1 -type f -name '*.jpg' ! -name '.*' \
             -exec cp -ln -t "$PICTURES_BACKUP_DIR" {} +; then
-        emit_event "BackupRun" "error" "picture copy failed; database dump is at ${OUTFILE}"
+        emit_event "BackupRun" "error" "picture copy to ${PICTURES_BACKUP_DIR} failed; database dump is at ${OUTFILE}"
         echo "[$(date)] ERROR: picture copy failed (database dump: ${OUTFILE})" >> "$LOG"
         exit 1
     fi

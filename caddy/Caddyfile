@@ -1,7 +1,7 @@
 {
 	# An open event stream never ends by itself. Without a limit, Caddy waits for
 	# it when it stops.
-	grace_period 10s
+	grace_period 3s
 }
 
 ohsheet.aboff.com {
