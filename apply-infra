@@ -94,7 +94,14 @@ docker compose -f "$LIVE/compose.yaml" up -d --no-build 2>&1 || {
     echo "NOTE: docker compose up failed (images may not exist yet). Continuing."
 }
 
-# 9. Update apply-infra itself LAST so an error above doesn't leave us with a broken script
+# 9. Old log files of core, and whether the disk has room (a yes or no: this log is
+# public). Neither may fail the deploy.
+find /var/log/ohsheet/core -maxdepth 1 -type f -name "core.log.*.gz" -mtime +14 -delete || true
+df --output=pcent,ipcent / | awk 'NR == 2 {
+    print (($1 + 0 < 75 && $2 + 0 < 75) ? "Disk: below 75%" : "NOTE: disk at 75% or more")
+}' || true
+
+# 10. Update apply-infra itself LAST so an error above doesn't leave us with a broken script
 if [ -f "$STAGING/apply-infra" ] && ! cmp -s "$STAGING/apply-infra" /usr/local/sbin/apply-infra; then
     install -m 0755 "$STAGING/apply-infra" /usr/local/sbin/apply-infra
 fi
