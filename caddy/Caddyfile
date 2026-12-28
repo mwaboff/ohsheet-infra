@@ -23,6 +23,8 @@ ohsheet.aboff.com {
 
 	handle {
 		root * /srv
+		# Browsers ask before they use a file again. Otherwise they may show an old version after a release.
+		header Cache-Control no-cache
 		try_files {path} /index.html
 		file_server
 	}
