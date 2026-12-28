@@ -9,6 +9,10 @@ install -m 0755 "$STAGING/scripts/backup.sh"       /usr/local/bin/ohsheet-backup
 install -m 0755 "$STAGING/scripts/disk-check.sh"   /usr/local/bin/ohsheet-disk-check.sh
 install -d /usr/local/lib/ohsheet
 install -m 0644 "$STAGING/scripts/lib/emit-event.sh" /usr/local/lib/ohsheet/emit-event.sh
+# Picture folders, before compose can mount one: Docker would create a missing
+# folder for root, and core (uid 1000) could not write to it.
+install -d -o 1000 -g 1000 -m 0750 /var/lib/ohsheet/pictures
+install -d -o root -g root -m 0700 /var/backups/pictures
 
 # 2. Fresh backup before anything below can restart postgres (image bump,
 # compose change, docker daemon restart). Captured in a variable so that a
@@ -59,10 +63,12 @@ if ! cmp -s "$STAGING/docker/daemon.json" /etc/docker/daemon.json 2>/dev/null; t
     systemctl restart docker
 fi
 
-# 6. Live Caddy reload if compose is up (zero-downtime config apply)
-if docker compose -f "$LIVE/compose.yaml" ps dawn --quiet 2>/dev/null | grep -q .; then
+# 6. Live Caddy reload if compose is up (zero-downtime config apply). The config
+# goes in on stdin: install made Caddyfile a new file, and the single-file mount
+# of the running container still shows the old one.
+if [ -n "$(docker compose -f "$LIVE/compose.yaml" ps dawn --quiet 2>/dev/null)" ]; then
     docker compose -f "$LIVE/compose.yaml" exec -T dawn \
-        caddy reload --config /etc/caddy/Caddyfile || true
+        caddy reload --config - --adapter caddyfile < "$LIVE/caddy/Caddyfile" || true
 fi
 
 # 7. Postgres first, and fatally: a failed recreate must fail the deploy.
@@ -88,7 +94,14 @@ docker compose -f "$LIVE/compose.yaml" up -d --no-build 2>&1 || {
     echo "NOTE: docker compose up failed (images may not exist yet). Continuing."
 }
 
-# 9. Update apply-infra itself LAST so an error above doesn't leave us with a broken script
+# 9. Old log files of core, and whether the disk has room (a yes or no: this log is
+# public). Neither may fail the deploy.
+find /var/log/ohsheet/core -maxdepth 1 -type f -name "core.log.*.gz" -mtime +14 -delete || true
+df --output=pcent,ipcent / | awk 'NR == 2 {
+    print (($1 + 0 < 75 && $2 + 0 < 75) ? "Disk: below 75%" : "NOTE: disk at 75% or more")
+}' || true
+
+# 10. Update apply-infra itself LAST so an error above doesn't leave us with a broken script
 if [ -f "$STAGING/apply-infra" ] && ! cmp -s "$STAGING/apply-infra" /usr/local/sbin/apply-infra; then
     install -m 0755 "$STAGING/apply-infra" /usr/local/sbin/apply-infra
 fi

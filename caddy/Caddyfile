@@ -1,3 +1,9 @@
+{
+	# An open event stream never ends by itself. Without a limit, Caddy waits for
+	# it when it stops.
+	grace_period 3s
+}
+
 ohsheet.aboff.com {
 	encode gzip zstd
 
@@ -17,6 +23,8 @@ ohsheet.aboff.com {
 
 	handle {
 		root * /srv
+		# Browsers ask before they use a file again. Otherwise they may show an old version after a release.
+		header Cache-Control no-cache
 		try_files {path} /index.html
 		file_server
 	}

@@ -237,6 +237,79 @@ Same pattern for `DAWN_TAG`.
 
 ---
 
+## Backups and restore
+
+`ohsheet-backup.sh` runs every night at 03:00, and at the start of every
+`ohsheet-infra` deploy. Both copies stay on the server's own disk:
+
+| What | Backup | Kept |
+|---|---|---|
+| Database, as an encrypted dump | `/var/backups/postgres/pg-YYYY-MM-DD.sql.gz.gpg` | 30 days |
+| Uploaded pictures, from `/var/lib/ohsheet/pictures` | `/var/backups/pictures/` | As long as the picture, then 30 days more |
+
+The picture backups are hard links: they take no extra room, are not
+encrypted, and need both folders on one disk. They bring back a deleted file,
+not a lost disk. To be safe from that, copy both backup folders off the server.
+
+If the picture copy fails, the whole run fails (`BackupRun` `error` in
+`events.jsonl`) and so does a deploy. The database dump of that run is already
+written by then.
+
+### Restore
+
+SSH in and become root:
+
+```bash
+sudo bash
+```
+
+Then:
+
+```bash
+cd /srv/ohsheet
+docker compose stop core
+
+# Database. The current one is renamed, not dropped.
+docker compose exec -T postgres psql -U postgres \
+    -c "ALTER DATABASE heartandfear RENAME TO heartandfear_old" \
+    -c "CREATE DATABASE heartandfear"
+gpg --decrypt --batch --passphrase-file /root/.backup-passphrase \
+    /var/backups/postgres/pg-YYYY-MM-DD.sql.gz.gpg \
+  | gunzip \
+  | docker compose exec -T postgres \
+      psql -U postgres -v ON_ERROR_STOP=1 -q heartandfear
+
+# Pictures. Puts back what is missing and leaves the rest alone.
+find /var/backups/pictures -type f \
+    -exec cp -ln -t /var/lib/ohsheet/pictures {} +
+```
+
+Only if no error appeared, start the site again:
+
+```bash
+docker compose up -d core
+```
+
+If `ALTER DATABASE` worked but a later step failed, swap the old database back
+before trying again. This deletes nothing, and without a `heartandfear_old` it
+changes nothing:
+
+```bash
+docker compose exec -T postgres psql -U postgres -c "
+    ALTER DATABASE heartandfear RENAME TO heartandfear_failed;
+    ALTER DATABASE heartandfear_old RENAME TO heartandfear;"
+```
+
+Once the site is right again, remove what is left over:
+
+```bash
+docker compose exec -T postgres psql -U postgres \
+    -c "DROP DATABASE IF EXISTS heartandfear_old" \
+    -c "DROP DATABASE IF EXISTS heartandfear_failed"
+```
+
+---
+
 ## Disaster recovery — Linode is gone
 
 1. Provision a fresh Linode Nanode 1GB (Debian 12).
@@ -254,18 +327,15 @@ Same pattern for `DAWN_TAG`.
        --ssh-pubkey-michael "<your pubkey>" \
        --ssh-pubkey-deploy  "<deploy pubkey>"
    ```
-5. Copy the most recent encrypted backup file to the new server (from
-   whatever off-site copy you keep).
-6. Restore the database:
+5. Trigger a release in `ohsheet-infra`. This creates the stack and starts
+   Postgres.
+6. From your off-server copy, put the dump in `/var/backups/postgres/` and the
+   pictures in `/var/backups/pictures/`, then give the pictures to core's user:
    ```bash
-   gpg --decrypt --batch --passphrase "$BACKUP_PASSPHRASE" \
-       pg-YYYY-MM-DD.sql.gz.gpg \
-     | gunzip \
-     | docker compose -f /srv/ohsheet/compose.yaml exec -T postgres \
-         psql -U postgres heartandfear
+   sudo find /var/backups/pictures -type f -exec chown 1000:1000 {} +
    ```
-7. Trigger a release in `ohsheet-infra`, then `core`, then `dawn` in that
-   order.
+7. Follow [Restore](#restore) above.
+8. Trigger a release in `core`, then `dawn`.
 
 **Known gap:** if your only backup copy was on the dead Linode, recovery is
 impossible. See `docs/2026-04-11-deployment-pipeline-design.md` section 15
@@ -279,7 +349,7 @@ for off-site backup future work.
 |---|---|---|
 | `compose.yaml` | `/srv/ohsheet/compose.yaml` | Stack definition |
 | `caddy/Caddyfile` | `/srv/ohsheet/caddy/Caddyfile` | Edge HTTP routing |
-| `scripts/backup.sh` | `/usr/local/bin/ohsheet-backup.sh` | Nightly encrypted pg_dump |
+| `scripts/backup.sh` | `/usr/local/bin/ohsheet-backup.sh` | Nightly encrypted pg_dump and picture backup |
 | `scripts/disk-check.sh` | `/usr/local/bin/ohsheet-disk-check.sh` | Hourly disk monitor |
 | `scripts/lib/emit-event.sh` | `/usr/local/lib/ohsheet/emit-event.sh` | Shared event emitter |
 | `systemd/*.{service,timer}` | `/etc/systemd/system/` | Timers |

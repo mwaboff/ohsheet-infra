@@ -10,6 +10,8 @@ source /srv/ohsheet/.env
 set +a
 
 BACKUP_DIR=/var/backups/postgres
+PICTURES_DIR=/var/lib/ohsheet/pictures
+PICTURES_BACKUP_DIR=/var/backups/pictures
 PASSPHRASE_FILE=/root/.backup-passphrase
 TODAY=$(date +%F)
 OUTFILE="$BACKUP_DIR/pg-${TODAY}.sql.gz.gpg"
@@ -62,5 +64,22 @@ for f in pg-*.sql.gz.gpg; do
     fi
 done
 
-emit_event "BackupRun" "success" "size=${dump_size}B file=${OUTFILE}"
-echo "[$(date)] SUCCESS: ${OUTFILE} (${dump_size}B)" >> "$LOG"
+# Pictures, after the dump so that a failure here still leaves a fresh dump. Hard
+# links take no extra room and need both folders on one disk. Only finished
+# files (*.jpg, no dotfiles). A picture deleted from the live folder is down to
+# one link and its ctime is the time of deletion: kept 30 days, like the dumps.
+picture_files="no folder yet"
+if [ -d "$PICTURES_DIR" ]; then
+    if [ ! -d "$PICTURES_BACKUP_DIR" ] ||
+        ! find "$PICTURES_DIR" -maxdepth 1 -type f -name '*.jpg' ! -name '.*' \
+            -exec cp -ln -t "$PICTURES_BACKUP_DIR" {} +; then
+        emit_event "BackupRun" "error" "picture copy to ${PICTURES_BACKUP_DIR} failed; database dump is at ${OUTFILE}"
+        echo "[$(date)] ERROR: picture copy failed (database dump: ${OUTFILE})" >> "$LOG"
+        exit 1
+    fi
+    find "$PICTURES_BACKUP_DIR" -maxdepth 1 -type f -links 1 -ctime +30 -delete
+    picture_files=$(find "$PICTURES_BACKUP_DIR" -maxdepth 1 -type f | wc -l)
+fi
+
+emit_event "BackupRun" "success" "size=${dump_size}B file=${OUTFILE} picture_files=${picture_files}"
+echo "[$(date)] SUCCESS: ${OUTFILE} (${dump_size}B), picture files: ${picture_files}" >> "$LOG"
