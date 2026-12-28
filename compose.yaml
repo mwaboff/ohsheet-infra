@@ -45,8 +45,10 @@ services:
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SPRING_PROFILES_ACTIVE: prod
+      PICTURES_FOLDER: /app/pictures
     volumes:
       - /var/log/ohsheet/core:/app/logs
+      - /var/lib/ohsheet/pictures:/app/pictures
     mem_limit: 640m
     memswap_limit: 640m
     networks: [internal]
